@@ -7,7 +7,9 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi[standard] (>=0.160.0,<0.161.0)"
+    "fastapi[standard] (>=0.160.0,<0.161.0)",
+    "sqlalchemy (>=2.1.10,<3.0.0)",
+    "aiosqlite (>=0.22.1,<0.23.0)"
 ]
 
 

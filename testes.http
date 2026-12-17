@@ -1,0 +1,142 @@
+### Modelos de requisição para a API de Livros
+### Use com a extensão "REST Client" do VS Code: clique em "Send Request" acima de cada bloco.
+### Suba a API antes: fastapi dev main.py   (ou: uvicorn main:app --reload)
+
+@baseUrl = http://127.0.0.1:8000
+@auth = Basic admin admin
+
+
+############################################
+# POST /adiciona  — criar livros
+############################################
+
+### 1. Adicionar livro
+POST {{baseUrl}}/adiciona
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Dom Casmurro",
+  "autor_livro": "Machado de Assis",
+  "ano_livro": 1899
+}
+
+### 2. Adicionar outro livro
+POST {{baseUrl}}/adiciona
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "O Cortiço",
+  "autor_livro": "Aluísio Azevedo",
+  "ano_livro": 1890
+}
+
+### 3. Adicionar mais um livro
+POST {{baseUrl}}/adiciona
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Vidas Secas",
+  "autor_livro": "Graciliano Ramos",
+  "ano_livro": 1938
+}
+
+### 4. ERRO esperado 400 — livro duplicado (mesmo nome e autor do 1)
+POST {{baseUrl}}/adiciona
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Dom Casmurro",
+  "autor_livro": "Machado de Assis",
+  "ano_livro": 1899
+}
+
+### 5. ERRO esperado 422 — campo faltando / tipo errado
+POST {{baseUrl}}/adiciona
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Livro sem autor",
+  "ano_livro": "mil novecentos"
+}
+
+
+############################################
+# GET /Livros  — listar com paginação
+############################################
+
+### 6. Listar (padrão: page=1, limit=10)
+GET {{baseUrl}}/Livros
+Authorization: {{auth}}
+
+### 7. Listar com paginação
+GET {{baseUrl}}/Livros?page=1&limit=2
+Authorization: {{auth}}
+
+### 8. Segunda página
+GET {{baseUrl}}/Livros?page=2&limit=2
+Authorization: {{auth}}
+
+### 9. Página sem livros (retorna "Não existe nenhum livro!!")
+GET {{baseUrl}}/Livros?page=999&limit=10
+Authorization: {{auth}}
+
+### 10. ERRO esperado 400 — page/limit inválidos
+GET {{baseUrl}}/Livros?page=0&limit=0
+Authorization: {{auth}}
+
+
+############################################
+# PUT /atualiza/{id_livro}  — atualizar
+############################################
+
+### 11. Atualizar livro id 1
+PUT {{baseUrl}}/atualiza/1
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Dom Casmurro (Edição Revisada)",
+  "autor_livro": "Machado de Assis",
+  "ano_livro": 1900
+}
+
+### 12. ERRO esperado 404 — id inexistente
+PUT {{baseUrl}}/atualiza/9999
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "nome_livro": "Não existe",
+  "autor_livro": "Ninguém",
+  "ano_livro": 2000
+}
+
+
+############################################
+# DELETE /deletar/{id_livro}  — remover
+############################################
+
+### 13. Deletar livro id 3
+DELETE {{baseUrl}}/deletar/3
+Authorization: {{auth}}
+
+### 14. ERRO esperado 404 — deletar de novo o mesmo id
+DELETE {{baseUrl}}/deletar/3
+Authorization: {{auth}}
+
+
+############################################
+# Autenticação
+############################################
+
+### 15. ERRO esperado 401 — senha errada
+GET {{baseUrl}}/Livros
+Authorization: Basic admin senhaerrada
+
+### 16. ERRO esperado 401 — sem credenciais
+GET {{baseUrl}}/Livros

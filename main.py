@@ -2,9 +2,20 @@ import os
 import secrets
 from typing import Optional
 
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
+
+from sqlalchemy import create_engine, Column, Integer, String
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, Session
+
+DATABASE_URL = "sqlite:///./livros.db"
+
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
 
 app = FastAPI(
     title="API de Livros",
@@ -22,11 +33,34 @@ MINHA_SENHA = "admin"
 
 meus_livros = {}
 
+class LivroDB(Base):
+    __tablename__ = "livros"
+
+    id_livro = Column(Integer, primary_key=True, index=True)
+    nome_livro = Column(String, index=True, nullable=False)
+    autor_livro = Column(String, index=True, nullable=False)
+    ano_livro = Column(Integer, nullable=False)
+
 class Livro(BaseModel):
     nome_livro: str
     autor_livro: str
     ano_livro: int
 
+    def model_dump(self):
+        return {
+            "nome_livro": self.nome_livro,
+            "autor_livro": self.autor_livro,
+            "ano_livro": self.ano_livro
+        }
+
+Base.metadata.create_all(bind=engine)
+
+def sessao_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 def autenticar_meu_usuario(
     credentials: HTTPBasicCredentials = Depends(security),
@@ -53,63 +87,63 @@ def autenticar_meu_usuario(
 
 
 @app.get("/Livros")
-def get_livros(page: int = 1, size: int = 10, order_by: Optional[str] = None, usuario: str = Depends(autenticar_meu_usuario)):
-    if page < 1 or size < 1:
-        raise HTTPException(status_code=400, detail="Page ou size estão com valores invalidos")
+def get_livros(page: int = 1, limit: int = 10, db: Session = Depends(sessao_db),
+               usuario: str = Depends(autenticar_meu_usuario)):
+    if page < 1 or limit < 1:
+        raise HTTPException(status_code=400, detail="Page ou limit estão com valores inválidos!!!")
 
-    campos_validos = ["nome_livro", "autor_livro", "ano_livro"]
-    if order_by and order_by not in campos_validos:
-        raise HTTPException(status_code=400, detail="Campo de ordenação invalido")
+    livros = db.query(LivroDB).offset((page - 1) * limit).limit(limit).all()
 
-    if not meus_livros:
-        return {"message": "Não existe nenhum livro"}
+    if not livros:
+        return {"message": "Não existe nenhum livro!!"}
 
-    if order_by:
-        livros_ordenados = sorted(meus_livros.items(), key=lambda x: x[1][order_by])
-    else:
-        livros_ordenados = sorted(meus_livros.items(), key=lambda x: x[0])
-    
-    start = (page -1) * size
-    end = start + size
-
-    livros_paginados = [{"id": id_livro, "nome_livro": livro_data["nome_livro"], "autor_livro": livro_data["autor_livro"], "ano_livro": livro_data["ano_livro"]}
-                        for id_livro, livro_data in livros_ordenados[start:end]
-    ]
-    
+    total_livros = db.query(LivroDB).count()
 
     return {
         "page": page,
-        "size": size,
-        "total": len(meus_livros),
-        "livros": livros_paginados
+        "limit": limit,
+        "total": total_livros,
+        "livros": [{"id": livro.id_livro, "nome_livro": livro.nome_livro,
+                    "autor_livro": livro.autor_livro, "ano_livro": livro.ano_livro} for livro in livros],
     }
 
 
 @app.post("/adiciona")
-def post_livros(id_livro: int, livro: Livro, usuario: str = Depends(autenticar_meu_usuario)):
-    if id_livro in meus_livros:
-        raise HTTPException(status_code=400, detail="Esse livro ja existe")
-    else:
-        meus_livros[id_livro] = livro.model_dump()
-        return {"message": "O livro foi adicionado com sucesso"}
+def post_livros(livro: Livro, db: Session = Depends(sessao_db), usuario: str = Depends(autenticar_meu_usuario)):
+    db_livro = db.query(LivroDB).filter(LivroDB.nome_livro == livro.nome_livro, LivroDB.autor_livro == livro.autor_livro).first()
+    if db_livro:
+        raise HTTPException(status_code=400, detail="Esse livro já existe")
+    
+    novo_livro = LivroDB(nome_livro=livro.nome_livro, autor_livro=livro.autor_livro, ano_livro=livro.ano_livro)
+    db.add(novo_livro)
+    db.commit()
+    db.refresh(novo_livro)
+    
+    return {"message": "O livro foi adicionado", "id_livro": novo_livro.id_livro}
 
 
 @app.put("/atualiza/{id_livro}")
-def put_livros(id_livro: int, livro: Livro, usuario: str = Depends(autenticar_meu_usuario)):
-    meu_livro = meus_livros.get(id_livro)
-    if not meu_livro:
-        raise HTTPException(status_code=404, detail="Esse não existe")
-    else:
-        meus_livros[id_livro] = livro.model_dump()
-
-        return {"message": "O livro foi atualizado"}
-
+def put_livros(id_livro: int, livro: Livro, db: Session = Depends(sessao_db), usuario: str = Depends(autenticar_meu_usuario)):
+    db_livro = db.query(LivroDB).filter(LivroDB.id_livro == id_livro).first()
+    if not db_livro:
+        raise HTTPException(status_code=404, detail="Esse livro não foi encontrado")
+    
+    db_livro.nome_livro = livro.nome_livro
+    db_livro.autor_livro = livro.autor_livro
+    db_livro.ano_livro = livro.ano_livro
+    
+    db.commit()
+    db.refresh(db_livro)
+    
+    return {"message": "O livro foi atualizado", "id_livro": db_livro.id_livro}
 
 @app.delete("/deletar/{id_livro}")
-def delete_livro(id_livro: int, usuario: str = Depends(autenticar_meu_usuario)):
-    if id_livro not in meus_livros:
-        raise HTTPException(status_code=404, detail="Esse livro nao foi encontrado")
-    else:
-        del meus_livros[id_livro]
-
-        return {"message": "Seu livro foi deletado"}
+def delete_livro(id_livro: int, db: Session = Depends(sessao_db), usuario: str = Depends(autenticar_meu_usuario)):
+    db_livro = db.query(LivroDB).filter(LivroDB.id_livro == id_livro).first()
+    if not db_livro:
+        raise HTTPException(status_code=404, detail="Esse livro não foi encontrado")
+    
+    db.delete(db_livro)
+    db.commit()
+    
+    return {"message": "O livro foi deletado", "id_livro": id_livro}
